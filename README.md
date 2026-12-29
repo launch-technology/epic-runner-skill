@@ -135,6 +135,17 @@ Each epic maintains a `.scrum-state.json` file in its directory (`.epics/Epic-N/
 
 This state file is the source of truth. The skill reads it on every invocation so you can stop and resume at any time — even across different Claude Code sessions.
 
+## Progress Strip
+
+While an epic is active, a strip above the prompt shows the current epic, the current story, and all seven phases with the current one highlighted:
+
+```
+Epic 1: User Authentication  Story 2: Password Reset Flow
+✓ Epic  ✓ Groom  ● Plan  ○ Implement  ○ Test  ○ Review  ○ Ship
+```
+
+In a narrow side bar the lines stack and only the current phase is named. The strip only reads the state files, and it is hidden when no epic is active. It needs Claude Code 2.1.299 or later.
+
 ## Project Structure
 
 ```
@@ -142,6 +153,11 @@ epic-runner-skill/
 +-- .claude-plugin/
 |   +-- plugin.json              # Plugin manifest
 |   +-- marketplace.json         # Marketplace listing
++-- hooks/
+|   +-- hooks.json               # Points to the mod
+|   +-- register.tsx             # When to refresh and draw the strip
+|   +-- progress.ts              # Finds and reads the active epic
+|   +-- strip.tsx                # Draws the strip
 +-- skills/
 |   +-- epic-runner/
 |       +-- SKILL.md             # Skill definition and routing
@@ -154,6 +170,8 @@ epic-runner-skill/
 |           +-- phase-6-code-review.md
 |           +-- phase-7-ship.md
 |           +-- state-schema.md
++-- tests/
+|   +-- progress-strip.test.tsx  # Run with: claude plugin test
 +-- CHANGELOG.md
 +-- LICENSE
 +-- README.md

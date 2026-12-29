@@ -1,0 +1,4 @@
+{
+  "description": "Shows epic progress above the prompt",
+  "modules": ["./register.tsx"]
+}
