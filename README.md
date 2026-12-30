@@ -137,14 +137,18 @@ This state file is the source of truth. The skill reads it on every invocation s
 
 ## Progress Strip
 
-While an epic is active, a strip above the prompt shows the current epic, the current story, and all seven phases with the current one highlighted:
+In a project with epics, a strip above the prompt shows an epic, one of its stories, and all seven phases with that story's phase highlighted:
 
 ```
-Epic 1: User Authentication  Story 2: Password Reset Flow
+Epic: ● 1: User Authentication  Story: ● 2: Password Reset Flow (planning)  [ Details ]
 ✓ Epic  ✓ Groom  ● Plan  ○ Implement  ○ Test  ○ Review  ○ Ship
 ```
 
-In a narrow side bar the lines stack and only the current phase is named. The strip only reads the state files, and it is hidden when no epic is active. It needs Claude Code 2.1.299 or later.
+- The strip follows the active epic and story, marked `●`. Pick another from the dropdowns to look at it, and pick the marked ones to go back.
+- **Details** opens a pane with the story's description and its Outline, Story, and Plan. A document that does not exist yet is dimmed.
+- In a narrow side bar the lines stack and only the current phase is named.
+
+The strip and pane are display only: browsing never changes the active epic or story. They re-read the files after Claude writes a file or runs a command, when you send a prompt, and when you click in them. They need Claude Code 2.1.299 or later.
 
 ## Project Structure
 
@@ -155,9 +159,17 @@ epic-runner-skill/
 |   +-- marketplace.json         # Marketplace listing
 +-- hooks/
 |   +-- hooks.json               # Points to the mod
-|   +-- register.tsx             # When to refresh and draw the strip
-|   +-- progress.ts              # Finds and reads the active epic
+|   +-- register.tsx             # Connects reading, browsing, and drawing
+|   +-- types.ts                 # Shapes shared by all of the below
+|   +-- epics.ts                 # Lists and reads .epics
+|   +-- progress.ts              # Parses .scrum-state.json
+|   +-- overview.ts              # Parses epic-overview.md
+|   +-- documents.ts             # The documents a story can have
+|   +-- text.ts                  # JSON and text helpers
+|   +-- browse.ts                # What the person is looking at
 |   +-- strip.tsx                # Draws the strip
+|   +-- details-pane.tsx         # Draws the Details pane
+|   +-- document-view.tsx        # Draws an open document
 +-- skills/
 |   +-- epic-runner/
 |       +-- SKILL.md             # Skill definition and routing
@@ -171,7 +183,8 @@ epic-runner-skill/
 |           +-- phase-7-ship.md
 |           +-- state-schema.md
 +-- tests/
-|   +-- progress-strip.test.tsx  # Run with: claude plugin test
+|   +-- *.test.ts, *.test.tsx    # Run with: claude plugin test
+|   +-- sample-epics.ts          # Small sample .epics folders
 +-- CHANGELOG.md
 +-- LICENSE
 +-- README.md

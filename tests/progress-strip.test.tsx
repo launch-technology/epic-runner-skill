@@ -1,20 +1,13 @@
-import { describe, expect, test } from 'claude-code/testing'
+import type { On } from 'claude-code'
+import { expect, test } from 'claude-code/testing'
+import type { Engine } from 'claude-code/testing'
 
-import { parseProgress, pickActive } from '../hooks/progress'
+import type { Files } from './sample-epics'
+import { MALFORMED, NORMAL, serveFiles, START_EVENT, state, WITHOUT_SUMMARY } from './sample-epics'
 
-const state = (fields: object = {}) =>
-  JSON.stringify({
-    epic_number: 1,
-    epic_title: 'User Authentication',
-    updated_at: '2026-03-06T14:30:00Z',
-    current_story: 2,
-    current_phase: 'planning',
-    stories: [
-      { number: 1, title: 'Login', status: 'completed' },
-      { number: 2, title: 'Password Reset', status: 'in-progress' },
-    ],
-    ...fields,
-  })
+const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
+const STATE = 'Epic-1/.scrum-state.json'
+const PANE = 'epic-runner-details'
 
 const band = (bodyColumns: number) =>
   ({
@@ -31,96 +24,55 @@ const band = (bodyColumns: number) =>
     },
   }) as const
 
-const SURFACES = ['terminal', 'desktop', 'vscode', 'mobile'] as const
-const START = { cwd: '/work', surface: 'terminal', isInteractive: true } as const
+const pane = (placement: 'dock' | 'inline') =>
+  ({
+    plugin: 'epic-runner',
+    component: 'Pane',
+    requestId: PANE,
+    props: {
+      title: 'Details',
+      isFocused: false,
+      bodyColumns: placement === 'dock' ? 60 : 36,
+      placement,
+      scroll: { offset: 0, bodyRows: placement === 'dock' ? 40 : 12 },
+      view: {},
+    },
+  }) as const
 
-// Answers the mod's file calls from `files`: epic directory name to state file.
-function project(on: any, files: Map<string, string>) {
-  on('session.root', () => ({ value: '/work' }))
-  on('session.start', () => ({ cwd: '/work' }))
-  on('fs.list', () =>
-    files.size === 0
-      ? { deny: 'ENOENT' }
-      : {
-          value: [...files.keys()].map(name => ({
-            name,
-            kind: 'dir',
-            size: 0,
-            mtimeMs: 0,
-            isLink: false,
-          })),
-        },
-  )
-  on('fs.read', (_: unknown, e: { path: string }) => {
-    const found = files.get(e.path.split('/').at(-2) ?? '')
-    return found === undefined ? { deny: 'ENOENT' } : { value: found }
-  })
+async function start($: Engine, on: On, entries: [string, string][]): Promise<Files> {
+  const files: Files = new Map(entries)
+  serveFiles(on, files)
+  on('ui.scroll', () => ({}))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.close', () => ({ value: undefined }))
+  on('tool.call', () => ({ result: 'ok' }))
+  await $.session.start(START_EVENT)
+  return files
 }
 
-describe('reading progress', () => {
-  test('reads the documented schema', () => {
-    const epic = parseProgress(state())
-    expect(epic?.title).toBe('User Authentication')
-    expect(epic?.story?.title).toBe('Password Reset')
-    expect(epic?.phaseIndex).toBe(2)
-  })
+const ALL = [...NORMAL, ...WITHOUT_SUMMARY, ...MALFORMED]
+const marks = (drawn: unknown) =>
+  JSON.stringify(drawn).match(/(?<="children":\[")[✓●○]/g)?.join('')
 
-  test('reads older files: epic/title, the review phase, story 0', () => {
-    const epic = parseProgress(
-      JSON.stringify({
-        epic: 14,
-        title: 'File Storage',
-        current_story: 0,
-        current_phase: 'review',
-        stories: [{ number: 0, title: 'Foundation', status: 'pending' }],
-      }),
-    )
-    expect(epic?.number).toBe(14)
-    expect(epic?.title).toBe('File Storage')
-    expect(epic?.story?.title).toBe('Foundation')
-    expect(epic?.phase).toBe('code-review')
-  })
-
-  test('ignores a file that is not a state file', () => {
-    expect(parseProgress('{ "epic_number": 1,')).toBe(null)
-    expect(parseProgress('null')).toBe(null)
-    expect(parseProgress('{}')).toBe(null)
-  })
-
-  test('picks the latest unfinished epic, date-only timestamps included', () => {
-    const epics = [
-      state({ epic_number: 1, updated_at: '2026-12-28T23:00:00Z' }),
-      state({ epic_number: 2, updated_at: '2026-12-29' }),
-      state({ epic_number: 3, updated_at: '2026-12-30', current_phase: 'completed' }),
-      state({
-        epic_number: 4,
-        updated_at: '2026-12-31',
-        stories: [
-          { number: 1, title: 'a', status: 'completed' },
-          { number: 2, title: 'b', status: 'dropped' },
-        ],
-      }),
-    ].map(json => parseProgress(json)!)
-    expect(pickActive(epics)?.number).toBe(2)
-  })
-})
-
-test('wide: names every phase and highlights the current one', async ($, on) => {
-  project(on, new Map([['Epic-1', state()]]))
-  await $.session.start(START)
-
+test('wide: lists epics and stories, and names every phase', async ($, on) => {
+  await start($, on, ALL)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...band(120), surface })
-    for (const text of [
-      'Epic 1: User Authentication',
-      'Story 2: Password Reset',
-      '✓ Epic',
-      '✓ Groom',
-      '○ Implement',
-      '○ Test',
-      '○ Review',
-      '○ Ship',
-    ]) {
+    const epics = await ui.find({ type: 'Select', key: 'epic' })
+    expect(epics?.props.value).toBe('Epic-1')
+    expect(epics?.props.options).toEqual([
+      { value: 'Epic-1', label: '● 1: User Authentication' },
+      { value: 'Epic-2', label: '2: Search' },
+      { value: 'Epic-3', label: '3' },
+    ])
+    const stories = await ui.find({ type: 'Select', key: 'story' })
+    expect(stories?.props.value).toBe('2')
+    expect(stories?.props.options).toEqual([
+      { value: '1', label: '1: Login (completed)' },
+      { value: '2', label: '● 2: Password Reset (planning)' },
+      { value: '3', label: '3: Single Sign-On (pending)' },
+    ])
+    for (const text of ['✓ Epic', '✓ Groom', '○ Implement', '○ Test', '○ Review', '○ Ship']) {
       expect(await ui.find({ type: 'Text', text })).toBeDefined()
     }
     const current = await ui.find({ type: 'Text', text: '● Plan' })
@@ -130,46 +82,118 @@ test('wide: names every phase and highlights the current one', async ($, on) => 
 })
 
 test('narrow: keeps all seven marks and names only the current phase', async ($, on) => {
-  project(on, new Map([['Epic-1', state()]]))
-  await $.session.start(START)
-
+  await start($, on, NORMAL)
   for (const surface of SURFACES) {
     const ui = await $.ui.mount({ ...band(36), surface })
     expect(await ui.find({ type: 'Text', text: '● Plan' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Implement/ })).toBe(undefined)
-    const drawn = JSON.stringify(await ui.drawn())
-    expect(drawn.match(/[✓●○]/g)?.join('')).toBe('✓✓●○○○○')
+    expect(marks(await ui.drawn())).toBe('✓✓●○○○○')
     await ui.unmount()
   }
 })
 
-test('draws nothing without an active epic', async ($, on) => {
-  const files = new Map<string, string>()
-  project(on, files)
-  on('prompt.submit', (_, e) => ({ text: e.text }))
-  await $.session.start(START)
-
+test('picking changes the view and its phases, never the active mark', async ($, on) => {
+  await start($, on, ALL)
   const ui = await $.ui.mount({ ...band(120), surface: 'vscode' })
-  expect(await ui.keepsBeneath()).toBe(true)
+  const drawn = async () => JSON.stringify(await ui.drawn())
 
-  files.set('Epic-1', state({ current_phase: 'completed' }))
-  await $.prompt.submit({ text: 'hi', wait: false, origin: { kind: 'composer' } })
-  expect(await ui.find({ type: 'Text', text: /Epic 1/ })).toBe(undefined)
+  await ui.select({ key: 'story', value: '1' })
+  expect(marks(await ui.drawn())).toBe('✓✓✓✓✓✓✓')
+  await ui.select({ key: 'story', value: '3' })
+  expect(marks(await ui.drawn())).toBe('○○○○○○○')
+  expect(await drawn()).toContain('● 2: Password Reset (planning)')
+
+  await ui.select({ key: 'epic', value: 'Epic-2' })
+  expect(await drawn()).toContain('2: Filters (deferred)')
+  expect(await drawn()).toContain('● 1: User Authentication')
+  expect(await drawn()).not.toContain('● 1: Basic search')
+
+  await ui.select({ key: 'epic', value: 'Epic-3' })
+  expect(await drawn()).toContain('.scrum-state.json is not a valid JSON object')
   await ui.unmount()
 })
 
-test('follows a state file changed by a tool call', async ($, on) => {
-  const files = new Map([['Epic-1', state()]])
-  project(on, files)
-  on('tool.call', () => {
-    files.set('Epic-1', state({ current_phase: 'implementing' }))
-    return { result: 'ok' }
-  })
-  await $.session.start(START)
-
+test('follows the active story, also after going back to it', async ($, on) => {
+  const files = await start($, on, ALL)
   const ui = await $.ui.mount({ ...band(120), surface: 'vscode' })
-  expect(await ui.find({ type: 'Text', text: '● Plan' })).toBeDefined()
+  files.set(STATE, state({ current_phase: 'implementing' }))
   await $.tool.call({ tool: 'Bash', command: 'true' })
   expect(await ui.find({ type: 'Text', text: '● Implement' })).toBeDefined()
+
+  await ui.select({ key: 'epic', value: 'Epic-2' })
+  await ui.select({ key: 'epic', value: 'Epic-1' })
+  await ui.select({ key: 'story', value: '2' })
+  files.set(STATE, state({ current_story: 3, current_phase: 'grooming' }))
+  await $.tool.call({ tool: 'Bash', command: 'true' })
+  expect((await ui.find({ type: 'Select', key: 'story' }))?.props.value).toBe('3')
+  await ui.unmount()
+})
+
+test('draws nothing in a project without epics', async ($, on) => {
+  await start($, on, [])
+  const ui = await $.ui.mount({ ...band(120), surface: 'vscode' })
+  expect(await ui.keepsBeneath()).toBe(true)
+  await ui.unmount()
+})
+
+// The test kit cannot press the pane's X, so check that one by hand.
+test('the Details button opens and closes the pane', async ($, on) => {
+  await start($, on, NORMAL)
+  const ui = await $.ui.mount({ ...band(36), surface: 'vscode' })
+  const label = async () => (await ui.find({ key: 'details' }))?.text
+
+  expect(await label()).toBe('Details')
+  await ui.press({ key: 'details' })
+  expect(await label()).toBe('Hide details')
+  await ui.press({ key: 'details' })
+  expect(await label()).toBe('Details')
+
+  await ui.unmount()
+})
+
+for (const placement of ['dock', 'inline'] as const) {
+  test(`${placement}: the pane shows the picked story and its documents`, async ($, on) => {
+    await start($, on, NORMAL)
+    const strip = await $.ui.mount({ ...band(120), surface: 'vscode' })
+    const ui = await $.ui.mount({ ...pane(placement), surface: 'vscode' })
+    const drawn = async () => JSON.stringify(await ui.drawn())
+
+    expect(await drawn()).toContain('People can reset a forgotten password.')
+    expect(await ui.find({ type: 'Button', text: 'Outline' })).toBeDefined()
+    expect((await ui.find({ type: 'Text', text: 'Plan' }))?.props.dimColor).toBe(true)
+
+    await strip.select({ key: 'story', value: '1' })
+    expect(await drawn()).toContain('People can sign in with email and password.')
+    for (const [id, text] of [
+      ['outline', 'Adds the login page.'],
+      ['story', 'The login page.'],
+      ['plan', 'Add src/login.ts'],
+    ] as const) {
+      await ui.press({ key: `document-${id}` })
+      const markdown = await ui.find({ type: 'Markdown' })
+      expect(String(markdown?.props.text)).toContain(text)
+      await ui.press({ key: 'back' })
+    }
+
+    await ui.press({ key: 'document-plan' })
+    await strip.select({ key: 'story', value: '3' })
+    expect(await drawn()).toContain('People can sign in with their work account.')
+    await ui.unmount()
+    await strip.unmount()
+  })
+}
+
+test('the pane says what is missing or malformed', async ($, on) => {
+  const files = await start($, on, MALFORMED)
+  const ui = await $.ui.mount({ ...pane('dock'), surface: 'vscode' })
+  const drawn = async () => JSON.stringify(await ui.drawn())
+  expect(await drawn()).toContain('.scrum-state.json is not a valid JSON object')
+
+  files.set('Epic-3/.scrum-state.json', state({ epic_number: 3 }))
+  files.set('Epic-3/STORY-2-password-reset.md', ' ')
+  await $.tool.call({ tool: 'Bash', command: 'true' })
+  expect(await drawn()).toContain('epic-overview.md has no story sections')
+  await ui.press({ key: 'document-story' })
+  expect(await drawn()).toContain('STORY-2-password-reset.md is empty')
   await ui.unmount()
 })
