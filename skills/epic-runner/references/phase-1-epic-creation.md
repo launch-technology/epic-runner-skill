@@ -58,6 +58,10 @@ Follow the exact structure established by existing epics:
 ```markdown
 # Epic N: [Title]
 
+## Summary
+
+[One sentence saying what this epic delivers, in plain language]
+
 ## Goal
 
 [2-3 paragraphs describing what this epic delivers and why it matters]
@@ -79,6 +83,7 @@ Follow the exact structure established by existing epics:
 
 ### Story 1: [Title]
 
+**Summary**: [One sentence, on one line, saying what this story delivers in plain language]
 **Priority**: [Why this is first]
 [2-4 sentence description of what this story delivers]
 **Dependencies**: [None, or which stories it depends on]
@@ -158,7 +163,8 @@ After the user approves the epic overview:
 
 After the epic branch is created:
 
-1. Create `.epics/Epic-N/.scrum-state.json` with:
+1. Create `.epics/Epic-N/.scrum-state.json`. Read [state-schema.md](state-schema.md) first and
+   use its field names exactly. Include:
    - All stories listed with status `"pending"`
    - `current_story`: 1
    - `current_phase`: `"grooming"` (ready for the user to start grooming)

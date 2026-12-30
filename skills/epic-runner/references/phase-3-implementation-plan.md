@@ -131,7 +131,8 @@ on the story branch before implementation begins.
 
 After the commit succeeds:
 
-1. Update `plan_file` in the state file.
+1. Update `plan_file` in the state file. Follow [state-schema.md](state-schema.md):
+   store only the filename, not a path.
 2. Set `current_phase` to `"implementing"`.
 3. Update `updated_at`.
 4. Tell the user: "Planning committed. Run `/epic-runner implement` to start coding."

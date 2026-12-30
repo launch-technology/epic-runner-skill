@@ -246,7 +246,8 @@ If changes are requested, revise and re-present. Do not advance until approved.
 
 After approval:
 
-1. Update the story's `story_file` field in the state file.
+1. Update the story's `story_file` field in the state file. Follow
+   [state-schema.md](state-schema.md): store only the filename, not a path.
 2. Set the story's `status` to `"in-progress"`.
 3. Set `current_phase` to `"planning"`.
 4. Update `updated_at`.
