@@ -1,4 +1,4 @@
-// Understands .scrum-state.json: its fields, older spellings and phases.
+// Understands .scrum-state.json: its fields and phases.
 import { isFields, parseJsonObject } from './text'
 import type { Epic, EpicProgress, Loaded, Phase, Story } from './types'
 
@@ -14,16 +14,6 @@ export const PHASES: readonly Phase[] = [
   { id: 'shipping', label: 'Ship' },
 ]
 
-// Spellings found in existing state files. The first name is the documented one.
-const NUMBER_FIELDS = ['epic_number', 'epic']
-const TITLE_FIELDS = ['epic_title', 'title']
-const BRANCH_FIELDS = ['epic_branch', 'branch', 'current_branch']
-const PHASE_NAMES = new Map([
-  ['review', 'code-review'],
-  ['done', 'completed'],
-  ['complete', 'completed'],
-])
-
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 /** Files are named alone or with a path from the project root; keeps the name. */
@@ -33,26 +23,16 @@ export function parseProgress(json: string): Loaded<EpicProgress> {
   const parsed = parseJsonObject(json, STATE_FILE)
   if (parsed.kind !== 'ok') return parsed
   const state = parsed.value
-
-  const firstOf = (names: string[]) =>
-    names.map(name => state[name]).find(value => value !== undefined && value !== null)
-
-  const number = firstOf(NUMBER_FIELDS)
-  if (typeof number !== 'number') {
-    return { kind: 'malformed', message: `${STATE_FILE} has no epic number` }
-  }
-
   const stories = parseStories(state.stories)
   const phase = text(state.current_phase)
 
   return {
     kind: 'ok',
     value: {
-      number,
-      title: text(firstOf(TITLE_FIELDS)),
-      branch: text(firstOf(BRANCH_FIELDS)) || null,
+      // Older files use `title`.
+      title: text(state.epic_title ?? state.title),
       phase,
-      phaseIndex: findPhase(PHASE_NAMES.get(phase) ?? phase),
+      phaseIndex: findPhase(phase),
       story: stories.find(story => story.number === state.current_story) ?? null,
       stories,
       updatedAt: Date.parse(text(state.updated_at)) || 0,
@@ -83,11 +63,10 @@ function parseStories(value: unknown): Story[] {
 
 export function isCompleted({ progress }: Epic): boolean {
   if (progress.kind !== 'ok') return false
-  const { phaseIndex, stories } = progress.value
+  const { phase, stories } = progress.value
   return (
-    phaseIndex === PHASES.length ||
-    (stories.length > 0 &&
-      stories.every(({ status }) => ['completed', 'dropped', 'skipped'].includes(status)))
+    phase === 'completed' ||
+    (stories.length > 0 && stories.every(({ status }) => status === 'completed'))
   )
 }
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 — 2026-12-30
+
+### Added
+
+- **Progress strip** — A Claude Code mod shows a strip above the prompt with dropdowns for the epic and story, and a row with all seven phases. It follows the active epic and story, marked `●`. Picking another only changes what you are viewing. Requires Claude Code 2.1.299 or later
+- **Details pane** — The strip's Details button opens a pane with the selected story's description and its Outline, Story, and Plan documents
+- **Summary lines** — The Phase 1 epic template now has a one-sentence Summary for the epic and for each story. The pane shows the story's Summary, or its Priority line in older epics
+
+The mod is display only: it reads `.epics/` and never writes to it.
+
 ## 1.2.0 — 2026-11-02
 
 ### Added

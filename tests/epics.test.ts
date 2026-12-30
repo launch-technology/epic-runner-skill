@@ -12,51 +12,33 @@ function valueOf<T>(loaded: Loaded<T>): T {
   return loaded.value
 }
 
-const epic = (json: string): Epic => {
-  const progress = parseProgress(json)
-  const number = progress.kind === 'ok' ? progress.value.number : 0
-  return { dir: `Epic-${number}`, number, progress }
-}
+const epic = (number: number, json: string): Epic => ({
+  dir: `Epic-${number}`,
+  number,
+  progress: parseProgress(json),
+})
 
 const sample = (files: [string, string][], path: string) => new Map(files).get(path)!
 
 describe('field names in state files', () => {
   const parse = (fields: object) => valueOf(parseProgress(JSON.stringify(fields)))
 
-  for (const name of ['epic_number', 'epic']) {
-    test(`epic number from "${name}"`, () => {
-      expect(parse({ [name]: 14 }).number).toBe(14)
-    })
-  }
   for (const name of ['epic_title', 'title']) {
     test(`title from "${name}"`, () => {
-      expect(parse({ epic: 1, [name]: 'File Storage' }).title).toBe('File Storage')
+      expect(parse({ [name]: 'File Storage' }).title).toBe('File Storage')
     })
   }
-  for (const name of ['epic_branch', 'branch', 'current_branch']) {
-    test(`branch from "${name}"`, () => {
-      expect(parse({ epic: 1, [name]: 'epic/one' }).branch).toBe('epic/one')
-    })
-  }
-  test('a branch that is null, empty or absent', () => {
-    expect(parse({ epic: 1, current_branch: null }).branch).toBe(null)
-    expect(parse({ epic: 1, branch: '' }).branch).toBe(null)
-    expect(parse({ epic: 1 }).branch).toBe(null)
+  test('the documented title wins', () => {
+    expect(parse({ title: 'old', epic_title: 'new' }).title).toBe('new')
   })
-  test('the documented names win', () => {
-    const both = parse({ epic: 1, epic_number: 2, title: 'old', epic_title: 'new' })
-    expect(both.number).toBe(2)
-    expect(both.title).toBe('new')
+  test('no epic number is needed', () => {
+    expect(parseProgress('{}').kind).toBe('ok')
   })
-  test('older phase names are kept as stored, and still understood', () => {
-    const phaseOf = (current_phase: string) => {
-      const { phase, phaseIndex } = parse({ epic: 1, current_phase })
-      return [phase, phaseIndex]
+  test('an unrecognized phase is kept as stored', () => {
+    for (const current_phase of ['review', 'done', 'complete', 'backlog']) {
+      const { phase, phaseIndex } = parse({ current_phase })
+      expect([phase, phaseIndex]).toEqual([current_phase, -1])
     }
-    expect(phaseOf('review')).toEqual(['review', 5])
-    expect(phaseOf('done')).toEqual(['done', PHASES.length])
-    expect(phaseOf('complete')).toEqual(['complete', PHASES.length])
-    expect(phaseOf('backlog')).toEqual(['backlog', -1])
   })
   test('story and plan files named alone or with a path', () => {
     const [login, reset, sso] = valueOf(parseProgress(state())).stories
@@ -81,7 +63,7 @@ describe('state files', () => {
   })
 
   test('damaged ones are malformed, and never throw', () => {
-    for (const json of [sample(MALFORMED, 'Epic-3/.scrum-state.json'), 'null', '[]', '{}']) {
+    for (const json of [sample(MALFORMED, 'Epic-3/.scrum-state.json'), 'null', '[]']) {
       expect(parseProgress(json).kind).toBe('malformed')
     }
   })
@@ -98,17 +80,21 @@ describe('state files', () => {
     expect(phases).toEqual([PHASES.length, 2, -1])
   })
 
-  test('active is the latest unfinished epic', () => {
-    const story = (status: string) => [{ number: 1, status }]
+  test('active is the latest epic that is not completed', () => {
     const epics = [
-      epic(state({ epic_number: 1, updated_at: '2026-12-28T23:00:00Z' })),
-      epic(state({ epic_number: 2, updated_at: '2026-12-29' })),
-      epic(state({ epic_number: 3, updated_at: '2026-12-30', current_phase: 'completed' })),
-      epic(state({ epic_number: 4, updated_at: '2026-12-31', stories: story('skipped') })),
-      epic('{'),
+      epic(1, state({ updated_at: '2026-12-28T23:00:00Z' })),
+      epic(2, state({ updated_at: '2026-12-29' })),
+      epic(3, state({ updated_at: '2026-12-30', current_phase: 'completed' })),
+      epic(4, state({ updated_at: '2026-12-31', stories: [{ number: 1, status: 'completed' }] })),
+      epic(5, '{'),
     ]
     expect(pickActive(epics)?.number).toBe(2)
-    expect(isCompleted(epic(state({ stories: story('deferred') })))).toBe(false)
+  })
+
+  test('only the status "completed" counts as completed', () => {
+    for (const status of ['dropped', 'skipped', 'deferred']) {
+      expect(isCompleted(epic(1, state({ stories: [{ number: 1, status }] })))).toBe(false)
+    }
   })
 })
 
@@ -174,10 +160,17 @@ describe('documents', () => {
 })
 
 test('browsing starts on the active epic, else the newest', () => {
-  const [one, two] = [epic(state()), epic(state({ epic_number: 2, current_phase: 'completed' }))]
+  const [one, two] = [epic(1, state()), epic(2, state({ current_phase: 'completed' }))]
   expect(viewedEpic(START, [one, two])?.number).toBe(1)
   expect(viewedEpic(START, [two])?.number).toBe(2)
   expect(viewedEpic(START, [])).toBe(null)
   expect(viewedStory(START, one)?.number).toBe(2)
   expect(viewedStory(START, two)?.number).toBe(1)
+})
+
+test('a picked story is ignored in any other epic', () => {
+  const [one, two] = [epic(1, state()), epic(2, state())]
+  const picked = { ...START, story: { epicDir: 'Epic-1', number: 3 } }
+  expect(viewedStory(picked, one)?.number).toBe(3)
+  expect(viewedStory(picked, two)?.number).toBe(2)
 })

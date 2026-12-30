@@ -22,10 +22,7 @@ export type Story = {
 
 /** The contents of one .scrum-state.json. */
 export type EpicProgress = {
-  number: number
   title: string
-  /** Older files may hold the current story's branch here, not the epic's. */
-  branch: string | null
   /** The phase exactly as stored. */
   phase: string
   /** Its position in PHASES: past the end when completed, -1 when unknown. */

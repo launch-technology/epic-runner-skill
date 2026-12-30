@@ -6,9 +6,7 @@ export type Files = Map<string, string>
 
 export const state = (fields: object = {}) =>
   JSON.stringify({
-    epic_number: 1,
     epic_title: 'User Authentication',
-    epic_branch: 'epic/epic-1-user-authentication',
     updated_at: '2026-03-06T14:30:00Z',
     current_story: 2,
     current_phase: 'planning',
@@ -87,9 +85,8 @@ export const WITHOUT_SUMMARY: [string, string][] = [
   [
     'Epic-2/.scrum-state.json',
     JSON.stringify({
-      epic: 2,
       title: 'Search',
-      current_phase: 'done',
+      current_phase: 'completed',
       stories: [
         { number: 1, title: 'Basic search', status: 'completed' },
         { number: 2, title: 'Filters', status: 'deferred' },
@@ -114,7 +111,7 @@ name. Results are ranked.
 
 /** Both files are damaged. */
 export const MALFORMED: [string, string][] = [
-  ['Epic-3/.scrum-state.json', '{ "epic_number": 3,'],
+  ['Epic-3/.scrum-state.json', '{ "epic_title": '],
   ['Epic-3/epic-overview.md', 'Nothing useful here.'],
 ]
 

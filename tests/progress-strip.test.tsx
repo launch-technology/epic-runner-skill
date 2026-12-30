@@ -129,6 +129,32 @@ test('follows the active story, also after going back to it', async ($, on) => {
   await ui.unmount()
 })
 
+test('a pending story says so while groomed, and an unknown phase shows as stored', async ($, on) => {
+  const files = await start($, on, [
+    [STATE, state({ current_story: 3, current_phase: 'grooming' })],
+  ])
+  const ui = await $.ui.mount({ ...band(120), surface: 'vscode' })
+  expect(JSON.stringify(await ui.drawn())).toContain('● 3: Single Sign-On (pending)')
+  expect(await ui.find({ type: 'Text', text: '● Groom' })).toBeDefined()
+
+  files.set(STATE, state({ current_phase: 'review' }))
+  await $.tool.call({ tool: 'Bash', command: 'true' })
+  expect(JSON.stringify(await ui.drawn())).toContain('● 2: Password Reset (review)')
+  expect(await ui.find({ type: 'Text', text: /^review$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a picked story does not carry over when the active epic changes', async ($, on) => {
+  const files = await start($, on, [[STATE, state()]])
+  const ui = await $.ui.mount({ ...band(120), surface: 'vscode' })
+  await ui.select({ key: 'story', value: '1' })
+  files.set('Epic-2/.scrum-state.json', state({ updated_at: '2026-12-30' }))
+  await $.tool.call({ tool: 'Bash', command: 'true' })
+  expect((await ui.find({ type: 'Select', key: 'epic' }))?.props.value).toBe('Epic-2')
+  expect((await ui.find({ type: 'Select', key: 'story' }))?.props.value).toBe('2')
+  await ui.unmount()
+})
+
 test('draws nothing in a project without epics', async ($, on) => {
   await start($, on, [])
   const ui = await $.ui.mount({ ...band(120), surface: 'vscode' })
@@ -189,7 +215,7 @@ test('the pane says what is missing or malformed', async ($, on) => {
   const drawn = async () => JSON.stringify(await ui.drawn())
   expect(await drawn()).toContain('.scrum-state.json is not a valid JSON object')
 
-  files.set('Epic-3/.scrum-state.json', state({ epic_number: 3 }))
+  files.set('Epic-3/.scrum-state.json', state())
   files.set('Epic-3/STORY-2-password-reset.md', ' ')
   await $.tool.call({ tool: 'Bash', command: 'true' })
   expect(await drawn()).toContain('epic-overview.md has no story sections')

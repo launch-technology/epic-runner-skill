@@ -6,15 +6,15 @@ import type { Epic, EpicsView, Story } from './types'
 export type Browsing = {
   /** The chosen epic's `dir`; null follows the active epic. */
   epicDir: string | null
-  /** The chosen story; null follows the epic's current story. */
-  storyNumber: number | null
+  /** The chosen story, ignored in any other epic; null follows the current one. */
+  story: { epicDir: string; number: number } | null
   /** The document being read, if any. */
   documentId: string | null
 }
 
 export type BrowsingChange = (browsing: Browsing) => Browsing
 
-export const START: Browsing = { epicDir: null, storyNumber: null, documentId: null }
+export const START: Browsing = { epicDir: null, story: null, documentId: null }
 
 /** Picking the active epic follows it again. */
 export const selectEpic =
@@ -23,11 +23,11 @@ export const selectEpic =
 
 /** Picking the epic's current story follows it again. */
 export const selectStory =
-  ({ epic }: EpicsView, storyNumber: number): BrowsingChange =>
+  ({ epic }: EpicsView, number: number): BrowsingChange =>
   ({ epicDir }) => ({
     ...START,
     epicDir,
-    storyNumber: storyNumber === currentStory(epic)?.number ? null : storyNumber,
+    story: number === currentStory(epic)?.number ? null : { epicDir: epic.dir, number },
   })
 
 export const openDocument =
@@ -45,11 +45,11 @@ export function viewedEpic({ epicDir }: Browsing, epics: Epic[]): Epic | null {
 }
 
 /** The chosen story, else the current one, else the first. */
-export function viewedStory({ storyNumber }: Browsing, epic: Epic): Story | null {
+export function viewedStory({ story: chosen }: Browsing, epic: Epic): Story | null {
   if (epic.progress.kind !== 'ok') return null
   const { stories } = epic.progress.value
   return (
-    stories.find(({ number }) => number === storyNumber) ??
+    stories.find(({ number }) => chosen?.epicDir === epic.dir && chosen.number === number) ??
     currentStory(epic) ??
     stories[0] ??
     null
